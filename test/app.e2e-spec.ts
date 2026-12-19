@@ -3,6 +3,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
+import { PrismaModule } from '../src/prisma/prisma.module';
+import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -21,6 +23,11 @@ describe('AppController (e2e)', () => {
       .get('/')
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('uses the single PrismaService instance owned by PrismaModule', () => {
+    const prismaModuleInstance = app.select(PrismaModule).get(PrismaService);
+    expect(app.get(PrismaService)).toBe(prismaModuleInstance);
   });
 
   afterEach(async () => {

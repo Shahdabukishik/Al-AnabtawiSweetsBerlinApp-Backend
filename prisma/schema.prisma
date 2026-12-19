@@ -585,17 +585,20 @@ model webauthn_credentials {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model cart_items {
-  id                       String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  cart_id                  String           @db.Uuid
-  product_variant_id       String           @db.Uuid
-  quantity                 Int              @default(1)
-  is_selected_for_checkout Boolean          @default(true)
-  created_at               DateTime         @default(now()) @db.Timestamptz(6)
-  updated_at               DateTime         @default(now()) @db.Timestamptz(6)
-  carts                    carts            @relation(fields: [cart_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  product_variants         product_variants @relation(fields: [product_variant_id], references: [id], onUpdate: NoAction)
+  id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cart_id                  String               @db.Uuid
+  product_variant_id       String?              @db.Uuid
+  type                     cart_item_type       @default(NORMAL)
+  syrup_preference         syrup_preference
+  quantity                 Int                  @default(1)
+  is_selected_for_checkout Boolean              @default(true)
+  created_at               DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime             @default(now()) @db.Timestamptz(6)
+  carts                    carts                @relation(fields: [cart_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_variants         product_variants?    @relation(fields: [product_variant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  custom_plate_items       custom_plate_items[]
 
-  @@unique([cart_id, product_variant_id], map: "cart_items_variant_unique")
+  @@unique([cart_id, product_variant_id, syrup_preference], map: "cart_items_variant_syrup_unique")
   @@index([cart_id], map: "idx_cart_items_cart_id")
   @@schema("public")
 }
@@ -639,8 +642,18 @@ model customer_addresses {
   created_at         DateTime     @default(now()) @db.Timestamptz(6)
   updated_at         DateTime     @default(now()) @db.Timestamptz(6)
   users              public_users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders             orders[]
 
+  @@unique([user_id], where: { is_default: true }, map: "customer_addresses_one_default_per_user")
   @@index([user_id], map: "idx_customer_addresses_user_id")
+  @@schema("public")
+}
+
+model order_settings {
+  id           Int      @id @default(1)
+  delivery_fee Decimal  @db.Decimal(12, 2)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+
   @@schema("public")
 }
 
@@ -683,20 +696,23 @@ model delivery_status_history {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model order_items {
-  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  order_id         String            @db.Uuid
-  product_id       String?           @db.Uuid
-  variant_id       String?           @db.Uuid
-  product_name_en  String            @db.VarChar(200)
-  product_name_de  String            @db.VarChar(200)
-  variant_size     String            @db.VarChar(80)
-  unit_price       Decimal           @db.Decimal(12, 2)
-  quantity         Int
-  subtotal         Decimal           @db.Decimal(12, 2)
-  created_at       DateTime          @default(now()) @db.Timestamptz(6)
-  orders           orders            @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  products         products?         @relation(fields: [product_id], references: [id], onUpdate: NoAction)
-  product_variants product_variants? @relation(fields: [variant_id], references: [id], onUpdate: NoAction)
+  id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id           String                     @db.Uuid
+  product_id         String?                    @db.Uuid
+  variant_id         String?                    @db.Uuid
+  product_name_en    String                     @db.VarChar(200)
+  product_name_de    String                     @db.VarChar(200)
+  variant_size       String                     @db.VarChar(80)
+  unit_price         Decimal                    @db.Decimal(12, 2)
+  quantity           Int
+  subtotal           Decimal                    @db.Decimal(12, 2)
+  type               cart_item_type             @default(NORMAL)
+  syrup_preference   syrup_preference
+  created_at         DateTime                   @default(now()) @db.Timestamptz(6)
+  orders             orders                     @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products           products?                  @relation(fields: [product_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  product_variants   product_variants?          @relation(fields: [variant_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  custom_plate_items order_custom_plate_items[]
 
   @@index([order_id], map: "idx_order_items_order_id")
   @@index([product_id], map: "idx_order_items_product_id")
@@ -737,35 +753,41 @@ model order_status_history {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model orders {
-  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  order_number         BigInt                 @unique @default(autoincrement())
-  customer_id          String?                @db.Uuid
-  customer_name        String                 @db.VarChar(150)
-  customer_phone       String                 @db.VarChar(30)
-  customer_email       String?                @db.VarChar(255)
-  fulfillment_type     fulfillment_type       @default(DELIVERY)
-  delivery_address     String?
-  delivery_city        String?                @db.VarChar(100)
-  delivery_postal_code String?                @db.VarChar(20)
-  delivery_notes       String?
-  order_status         order_status           @default(PENDING)
-  payment_method       payment_method
-  paid_at              DateTime?              @db.Timestamptz(6)
-  subtotal             Decimal                @db.Decimal(12, 2)
-  delivery_fee         Decimal                @default(0) @db.Decimal(12, 2)
-  discount_amount      Decimal                @default(0) @db.Decimal(12, 2)
-  total                Decimal                @db.Decimal(12, 2)
-  currency             String                 @default("EUR") @db.Char(3)
-  tracking_token       String                 @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  cancelled_at         DateTime?              @db.Timestamptz(6)
-  cancellation_reason  String?
-  created_at           DateTime               @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
-  deliveries           deliveries?
-  order_items          order_items[]
-  order_reviews        order_reviews?
-  order_status_history order_status_history[]
-  users                public_users?          @relation(fields: [customer_id], references: [id], onUpdate: NoAction)
+  id                          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idempotency_key             String?                @unique @db.VarChar(100)
+  order_number                BigInt                 @unique @default(autoincrement())
+  customer_id                 String?                @db.Uuid
+  customer_name               String                 @db.VarChar(150)
+  customer_phone              String                 @db.VarChar(30)
+  customer_email              String?                @db.VarChar(255)
+  fulfillment_type            fulfillment_type       @default(DELIVERY)
+  delivery_address            String?
+  delivery_city               String?                @db.VarChar(100)
+  delivery_postal_code        String?                @db.VarChar(20)
+  delivery_additional_details String?
+  address_id                  String?                @db.Uuid
+  order_status                order_status           @default(PENDING)
+  payment_method              payment_method
+  paid_at                     DateTime?              @db.Timestamptz(6)
+  subtotal                    Decimal                @db.Decimal(12, 2)
+  delivery_fee                Decimal                @default(0) @db.Decimal(12, 2)
+  discount_amount             Decimal                @default(0) @db.Decimal(12, 2)
+  total                       Decimal                @db.Decimal(12, 2)
+  currency                    String                 @default("EUR") @db.Char(3)
+  tracking_token              String                 @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cancelled_at                DateTime?              @db.Timestamptz(6)
+  cancellation_reason         String?
+  created_at                  DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime               @default(now()) @db.Timestamptz(6)
+  created_by_id               String?                @db.Uuid
+  updated_by_id               String?                @db.Uuid
+  deliveries                  deliveries?
+  activities                  order_activity[]
+  order_items                 order_items[]
+  order_reviews               order_reviews?
+  order_status_history        order_status_history[]
+  users                       public_users?          @relation(fields: [customer_id], references: [id], onUpdate: NoAction)
+  customer_addresses          customer_addresses?    @relation(fields: [address_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([created_at(sort: Desc)], map: "idx_orders_created_at")
   @@index([customer_id], map: "idx_orders_customer_id")
@@ -775,45 +797,94 @@ model orders {
   @@schema("public")
 }
 
+model order_activity {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id       String        @db.Uuid
+  actor_id       String?       @db.Uuid
+  actor_role     String?       @db.VarChar(30)
+  activity_type  String        @db.VarChar(50)
+  previous_value Json?
+  new_value      Json?
+  description    String?
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  orders         orders        @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users          public_users? @relation(fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([order_id, created_at], map: "idx_order_activity_order_created")
+  @@index([actor_id], map: "idx_order_activity_actor")
+  @@schema("public")
+}
+
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model product_variants {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  product_id  String        @db.Uuid
-  size        String        @db.VarChar(80)
-  price       Decimal       @db.Decimal(12, 2)
-  sort_order  Int           @default(0)
-  created_at  DateTime      @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime      @default(now()) @db.Timestamptz(6)
-  cart_items  cart_items[]
-  order_items order_items[]
-  products    products      @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id         String               @db.Uuid
+  size               String               @db.VarChar(80)
+  price              Decimal              @db.Decimal(12, 2)
+  sort_order         Int                  @default(0)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  cart_items         cart_items[]
+  order_items        order_items[]
+  custom_plate_items custom_plate_items[]
+  products           products             @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([product_id, size], map: "product_variants_size_unique")
   @@index([product_id], map: "idx_product_variants_product_id")
   @@schema("public")
 }
 
+model custom_plate_items {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cart_item_id     String           @db.Uuid
+  product_id       String           @db.Uuid
+  variant_id       String           @db.Uuid
+  cart_items       cart_items       @relation(fields: [cart_item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products         products         @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_variants product_variants @relation(fields: [variant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([cart_item_id, product_id], map: "custom_plate_items_product_unique")
+  @@index([cart_item_id])
+  @@schema("public")
+}
+
+model order_custom_plate_items {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_item_id   String      @db.Uuid
+  product_id      String?     @db.Uuid
+  variant_id      String?     @db.Uuid
+  product_name_en String      @db.VarChar(200)
+  product_name_de String      @db.VarChar(200)
+  variant_size    String      @db.VarChar(80)
+  unit_price      Decimal     @db.Decimal(12, 2)
+  order_items     order_items @relation(fields: [order_item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([order_item_id])
+  @@schema("public")
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model products {
-  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  category_id      String               @db.Uuid
-  name_en          String               @db.VarChar(200)
-  name_de          String               @db.VarChar(200)
-  description_en   String?
-  description_de   String?
-  image_url        String?
-  is_vegan         Boolean              @default(false)
-  visibility       product_visibility   @default(VISIBLE)
-  show_on_home     Boolean              @default(false)
-  show_on_menu     Boolean              @default(true)
-  sort_order       Int                  @default(0)
-  created_at       DateTime             @default(now()) @db.Timestamptz(6)
-  updated_at       DateTime             @default(now()) @db.Timestamptz(6)
-  temperature      product_temperature?
-  order_items      order_items[]
-  product_variants product_variants[]
-  categories       categories           @relation(fields: [category_id], references: [id], onUpdate: NoAction)
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_id        String?              @db.Uuid
+  name_en            String               @db.VarChar(200)
+  name_de            String               @db.VarChar(200)
+  description_en     String?
+  description_de     String?
+  image_url          String?
+  is_vegan           Boolean              @default(false)
+  visibility         product_visibility   @default(VISIBLE)
+  show_on_home       Boolean              @default(false)
+  show_on_menu       Boolean              @default(true)
+  sort_order         Int                  @default(0)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  temperature        product_temperature?
+  order_items        order_items[]
+  product_variants   product_variants[]
+  custom_plate_items custom_plate_items[]
+  categories         categories?          @relation(fields: [category_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([category_id], map: "idx_products_category_id")
   @@index([show_on_home], map: "idx_products_home", where: raw("(show_on_home = true)"))
@@ -852,6 +923,7 @@ model public_users {
   order_reviews           order_reviews[]
   order_status_history    order_status_history[]
   orders                  orders[]
+  order_activities        order_activity[]
   users                   auth_users                @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   roles                   roles                     @relation(fields: [role_id], references: [id], onUpdate: NoAction)
 
@@ -941,6 +1013,21 @@ enum delivery_status {
   @@schema("public")
 }
 
+enum cart_item_type {
+  NORMAL
+  CUSTOM_PLATE
+
+  @@schema("public")
+}
+
+enum syrup_preference {
+  LIGHT_SYRUP
+  STANDARD_SYRUP
+  SEPARATE_SIDE_SYRUP_JUG
+
+  @@schema("public")
+}
+
 enum fulfillment_type {
   DELIVERY
   PICKUP
@@ -953,7 +1040,8 @@ enum order_status {
   CONFIRMED
   PREPARING
   OUT_FOR_DELIVERY
-  DELIVERED
+  READY
+  COMPLETED
   CANCELLED
 
   @@schema("public")

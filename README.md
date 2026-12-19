@@ -125,3 +125,7 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 # Al-AnabtawiSweetsBerlinApp-Backend
+
+## User account deletion
+
+`DELETE /api/v1/users/:id` requires `SUPABASE_SERVICE_ROLE_KEY`. It deletes the Supabase Auth account, which cascades to the application profile. Orders, order items, and order status history remain in PostgreSQL; nullable user references are cleared, and existing order customer contact snapshots are anonymized after the Auth deletion. This is not a distributed transaction: if anonymizing the snapshots fails after Supabase accepts the deletion, the endpoint reports an error and the remaining rows need operator follow-up. A concurrent order created during deletion may also require follow-up.

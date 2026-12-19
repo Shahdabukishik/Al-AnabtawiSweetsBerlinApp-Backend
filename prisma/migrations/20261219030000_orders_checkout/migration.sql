@@ -1,0 +1,11 @@
+ALTER TYPE public.order_status ADD VALUE IF NOT EXISTS 'READY';
+ALTER TYPE public.order_status ADD VALUE IF NOT EXISTS 'COMPLETED';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS idempotency_key varchar(100);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS address_id uuid;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_additional_details text;
+ALTER TABLE public.order_custom_plate_items ADD COLUMN IF NOT EXISTS product_id uuid;
+ALTER TABLE public.order_custom_plate_items ADD COLUMN IF NOT EXISTS variant_id uuid;
+UPDATE public.orders SET delivery_additional_details = delivery_notes WHERE delivery_notes IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key_key ON public.orders(idempotency_key);
+ALTER TABLE public.orders ADD CONSTRAINT orders_address_id_fkey FOREIGN KEY (address_id) REFERENCES public.customer_addresses(id) ON DELETE SET NULL ON UPDATE NO ACTION;
+CREATE TABLE public.order_settings (id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1), delivery_fee numeric(12,2) NOT NULL CHECK (delivery_fee >= 0), updated_at timestamptz(6) NOT NULL DEFAULT now());
