@@ -1,4 +1,4 @@
-﻿ALTER TABLE public.orders
+ALTER TABLE public.orders
   ADD COLUMN created_by_id uuid,
   ADD COLUMN updated_by_id uuid;
 

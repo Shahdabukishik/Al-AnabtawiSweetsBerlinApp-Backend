@@ -1,4 +1,4 @@
-﻿CREATE TYPE public.cart_item_type AS ENUM ('NORMAL', 'CUSTOM_PLATE');
+CREATE TYPE public.cart_item_type AS ENUM ('NORMAL', 'CUSTOM_PLATE');
 CREATE TYPE public.syrup_preference AS ENUM ('LIGHT_SYRUP', 'STANDARD_SYRUP', 'SEPARATE_SIDE_SYRUP_JUG');
 
 ALTER TABLE public.cart_items DROP CONSTRAINT IF EXISTS cart_items_variant_unique;
