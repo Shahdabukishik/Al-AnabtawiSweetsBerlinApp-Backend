@@ -10,6 +10,7 @@ import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { UsersService } from './users.service';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -66,6 +67,18 @@ export class UsersController {
   updateRole(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() actor: AuthenticatedIdentity, @Body() input: UpdateUserRoleDto) {
     return this.users.updateRole(id, actor.id, input);
   }
+
+  @Patch(':id/status')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Activate or deactivate a Supabase account (ADMIN)' })
+  updateStatus(@Param('id', new ParseUUIDPipe()) id: string, @Body() input: UpdateUserStatusDto) {
+    return this.users.updateStatus(id, input.active);
+  }
+
+  @Get(':id/orders')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'List a user’s orders (ADMIN)' })
+  userOrders(@Param('id', new ParseUUIDPipe()) id: string) { return this.users.userOrders(id); }
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)

@@ -16,6 +16,57 @@ export class CartService {
     return this.mapCart(cart?.cart_items ?? []);
   }
 
+  async reorder(userId: string, orderId: string) {
+    const order = await this.prisma.db.orders.findFirst({
+      where: { id: orderId, customer_id: userId },
+      include: { order_items: { include: { custom_plate_items: true } } },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const unavailableItems: { productId: string | null; productName: string; reason: string }[] = [];
+    const available: ({ kind: 'normal'; productId: string; variantId: string; quantity: number; syrup: typeof order.order_items[number]['syrup_preference'] } | { kind: 'plate'; parts: { productId: string; variantId: string }[]; syrup: typeof order.order_items[number]['syrup_preference'] })[] = [];
+    for (const item of order.order_items) {
+      if (item.type === 'CUSTOM_PLATE') {
+        const parts = item.custom_plate_items;
+        const variants = await this.prisma.db.product_variants.findMany({
+          where: { id: { in: parts.map((part) => part.variant_id).filter((id): id is string => id !== null) } },
+          include: { products: true },
+        });
+        const valid = parts.length > 0 && parts.every((part) => {
+          const variant = variants.find((candidate) => candidate.id === part.variant_id);
+          return part.product_id && variant && variant.product_id === part.product_id && variant.products.visibility === 'VISIBLE' && variant.products.show_on_menu;
+        });
+        if (!valid) {
+          unavailableItems.push({ productId: null, productName: item.product_name_en, reason: 'Custom plate contains an unavailable product or variant' });
+          continue;
+        }
+        available.push({ kind: 'plate', syrup: item.syrup_preference, parts: parts.map((part) => ({ productId: part.product_id!, variantId: part.variant_id! })) });
+        continue;
+      }
+      const variant = item.variant_id ? await this.prisma.db.product_variants.findFirst({
+        where: { id: item.variant_id, product_id: item.product_id ?? undefined, products: { visibility: 'VISIBLE', show_on_menu: true } },
+        select: { id: true, product_id: true },
+      }) : null;
+      if (!variant || !item.product_id) {
+        unavailableItems.push({ productId: item.product_id, productName: item.product_name_en, reason: 'Currently unavailable' });
+        continue;
+      }
+      available.push({ kind: 'normal', productId: item.product_id, variantId: variant.id, quantity: item.quantity, syrup: item.syrup_preference });
+    }
+    await this.prisma.db.$transaction(async (tx) => {
+      const cart = await tx.carts.upsert({ where: { user_id: userId }, create: { user_id: userId }, update: {}, select: { id: true } });
+      for (const entry of available) {
+        if (entry.kind === 'plate') {
+          await tx.cart_items.create({ data: { cart_id: cart.id, type: 'CUSTOM_PLATE', product_variant_id: null, quantity: 1, syrup_preference: entry.syrup, custom_plate_items: { create: entry.parts.map((part) => ({ product_id: part.productId, variant_id: part.variantId })) } } });
+          continue;
+        }
+        const existing = await tx.cart_items.findFirst({ where: { cart_id: cart.id, type: 'NORMAL', product_variant_id: entry.variantId, syrup_preference: entry.syrup } });
+        if (existing) await tx.cart_items.update({ where: { id: existing.id }, data: { quantity: { increment: entry.quantity } } });
+        else await tx.cart_items.create({ data: { cart_id: cart.id, type: 'NORMAL', product_variant_id: entry.variantId, quantity: entry.quantity, syrup_preference: entry.syrup } });
+      }
+    });
+    return { message: unavailableItems.length ? 'Available items have been added to your cart; some items were unavailable.' : 'Available items have been added to your cart.', cart: await this.get(userId), unavailableItems };
+  }
+
   async add(userId: string, input: AddCartItemDto) {
     await this.assertPurchasable(input.productId, input.variantId);
     const cart = await this.ensureCart(this.prisma.db, userId);

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { delivery_status, fulfillment_type } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CartService } from '../cart/cart.service';
 import type { CheckoutDto } from './dto/checkout.dto';
 import { OrderListQueryDto } from './dto/order-management.dto';
 import type { DriverOrdersQueryDto, OrderActivityQueryDto, UpdateDeliveryStatusDto, UpdateOrderDto } from './dto/order-management.dto';
@@ -8,7 +9,7 @@ import type { DriverOrdersQueryDto, OrderActivityQueryDto, UpdateDeliveryStatusD
 const includeOrder = { order_items: { include: { custom_plate_items: true } }, customer_addresses: true } as const;
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly cart: CartService) {}
 
   async checkout(userId: string | null, input: CheckoutDto) {
     if (input.idempotencyKey) {
@@ -83,6 +84,7 @@ export class OrdersService {
   async find(id: string) { const row = await this.prisma.db.orders.findUnique({ where: { id }, include: { ...includeOrder, users: true, deliveries: { include: { users: true, delivery_status_history: { orderBy: { created_at: 'asc' }, include: { users: true } } } } } }); if (!row) throw new NotFoundException('Order not found'); return row; }
   async mine(userId: string) { return { data: await this.prisma.db.orders.findMany({ where: { customer_id: userId }, orderBy: { created_at: 'desc' }, include: includeOrder }) }; }
   async mineOne(userId: string, id: string) { const row = await this.prisma.db.orders.findFirst({ where: { id, customer_id: userId }, include: includeOrder }); if (!row) throw new NotFoundException('Order not found'); return row; }
+  async reorder(userId: string, id: string) { return this.cart.reorder(userId, id); }
   async track(id: string, phone: string) { const row = await this.prisma.db.orders.findFirst({ where: { id, customer_phone: phone }, select: { id: true, customer_name: true, fulfillment_type: true, delivery_address: true, delivery_city: true, order_status: true, payment_method: true, subtotal: true, delivery_fee: true, total: true, created_at: true, order_items: { include: { custom_plate_items: true } } } }); if (!row) throw new NotFoundException('Order not found'); return row; }
   async status(id: string, status: any, actorId: string, actorRole = 'EMPLOYEE') { const current = await this.find(id); await this.prisma.db.$transaction(async tx => { await tx.orders.update({ where: { id }, data: { order_status: status, updated_by_id: actorId, ...(status === 'CANCELLED' ? { cancelled_at: new Date() } : {}) } }); await tx.order_status_history.create({ data: { order_id: id, old_status: current.order_status, new_status: status, changed_by: actorId } }); await this.activity(tx, id, actorId, actorRole, status === 'CANCELLED' ? 'ORDER_CANCELLED' : 'ORDER_STATUS_CHANGED', current.order_status, status); }); return this.find(id); }
   async cancel(id: string, actorId: string, actorRole = 'EMPLOYEE', reason?: string) { const current = await this.find(id); await this.prisma.db.$transaction(async tx => { await tx.orders.update({ where: { id }, data: { order_status: 'CANCELLED', cancelled_at: new Date(), cancellation_reason: reason, updated_by_id: actorId } }); await tx.order_status_history.create({ data: { order_id: id, old_status: current.order_status, new_status: 'CANCELLED', changed_by: actorId, note: reason } }); await this.activity(tx, id, actorId, actorRole, 'ORDER_CANCELLED', current.order_status, 'CANCELLED', reason); }); return this.find(id); }

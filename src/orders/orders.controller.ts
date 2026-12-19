@@ -22,6 +22,7 @@ export class OrdersController {
 
   @Get('my-orders') @UseGuards(JwtAuthGuard) @ApiBearerAuth() mine(@CurrentUser() user: AuthenticatedIdentity) { return this.orders.mine(user.id); }
   @Get('my-orders/:orderId') @UseGuards(JwtAuthGuard) @ApiBearerAuth() mineOne(@CurrentUser() user: AuthenticatedIdentity, @Param('orderId', ParseUUIDPipe) id: string) { return this.orders.mineOne(user.id, id); }
+  @Post(':orderId/reorder') @UseGuards(JwtAuthGuard, RolesGuard) @Roles(UserRole.CUSTOMER) @ApiBearerAuth() reorder(@CurrentUser() user: AuthenticatedIdentity, @Param('orderId', ParseUUIDPipe) id: string) { return this.orders.reorder(user.id, id); }
   @Post('track') track(@Body() input: TrackOrderDto) { return this.orders.track(input.orderId, input.phoneNumber); }
 
   @Get('delivery-fee') @UseGuards(JwtAuthGuard, RolesGuard) @Roles(UserRole.ADMIN) @ApiBearerAuth() fee() { return this.orders.fee(); }

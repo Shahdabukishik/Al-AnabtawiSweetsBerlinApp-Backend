@@ -11,6 +11,8 @@ import { StorageModule } from './storage/storage.module';
 import { CartModule } from './cart/cart.module';
 import { AddressesModule } from './addresses/addresses.module';
 import { OrdersModule } from './orders/orders.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { StaffModule } from './staff/staff.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -33,6 +35,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CartModule,
     AddressesModule,
     OrdersModule,
+    ReviewsModule,
+    StaffModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -115,6 +115,25 @@ export class UsersService {
     return this.toProfile(user);
   }
 
+  async updateStatus(id: string, active: boolean) {
+    await this.findProfile(id);
+    const baseUrl = this.config.getOrThrow<string>('SUPABASE_URL').replace(/\/$/, '');
+    const serviceKey = this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
+    if (!serviceKey) throw new ServiceUnavailableException('Account status management is not configured');
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl}/auth/v1/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ban_duration: active ? 'none' : '876000h' }) });
+    } catch { throw new ServiceUnavailableException('Unable to update the authentication account'); }
+    if (response.status === 404) throw new NotFoundException('User not found');
+    if (!response.ok) throw new InternalServerErrorException('Unable to update user account status');
+    return { id, active };
+  }
+
+  async userOrders(id: string) {
+    await this.findProfile(id);
+    return { data: await this.prisma.db.orders.findMany({ where: { customer_id: id }, orderBy: { created_at: 'desc' }, include: { order_items: { include: { custom_plate_items: true } }, order_status_history: { orderBy: { created_at: 'asc' } } } }) };
+  }
+
   async deleteUser(id: string, actorId: string): Promise<void> {
     const user = await this.findProfile(id);
     const orders = await this.prisma.db.orders.findMany({ where: { customer_id: id }, select: { id: true } });
