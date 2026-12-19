@@ -42,6 +42,14 @@ async function bootstrap() {
   const port = process.env.PORT ?? 3000;
 
   await app.listen(port, '0.0.0.0');
+  app.enableCors({
+    origin: [
+      'https://al-anabtawi-sweets-berlin-app-front.vercel.app',
+    ],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+  });
 
   console.log(`API running at: http://localhost:${port}/api/v1`);
   console.log(`Swagger: http://localhost:${port}/api/docs`);
