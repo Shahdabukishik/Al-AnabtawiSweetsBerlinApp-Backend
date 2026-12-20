@@ -7,6 +7,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AppModule, ObserveInstrument } from './app.module';
+import { BigIntSerializationInterceptor } from './common/interceptors/bigint-serialization.interceptor';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -16,6 +17,8 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   app.enableCors();
+
+  app.useGlobalInterceptors(new BigIntSerializationInterceptor());
 
   app.useGlobalPipes(
     new ValidationPipe({
